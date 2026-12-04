@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDropzone, type DropEvent } from 'react-dropzone';
 import ReactMarkdown from 'react-markdown';
 import DocumentTree from './components/DocumentTree';
+import FeaturedCases from './components/FeaturedCases';
 import PasswordGate from './components/PasswordGate';
 import SetupDiagnostics from './components/SetupDiagnostics';
 import SettingsModal, { loadSettings } from './components/SettingsModal';
@@ -31,6 +32,7 @@ import type {
   UploadResponse,
 } from './types';
 import { DEFAULT_SETTINGS } from './types';
+import { caseTitle, refresherQuestion } from '@/lib/featured';
 import { summarizeUploads } from '@/lib/upload-summary';
 import {
   DESELECTED_KEY,
@@ -251,14 +253,31 @@ export default function Home() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isLoading) return;
+    if (!input.trim()) return;
+    await ask(input.trim(), { fromInput: true });
+  };
+
+  // A featured case asks about that one document only, whatever is ticked in the tree.
+  const askAboutCase = (doc: Document) => {
+    void ask(refresherQuestion(caseTitle(doc.filename)), { onlyDocIds: [doc.id] });
+  };
+
+  /**
+   * Send a question. `onlyDocIds` searches just those documents instead of the ticked
+   * ones; `fromInput` clears the message box once the question is on its way.
+   */
+  const ask = async (
+    userMessage: string,
+    { onlyDocIds, fromInput = false }: { onlyDocIds?: string[]; fromInput?: boolean } = {},
+  ) => {
+    if (isLoading) return;
     // undefined searches every document, [] none, and null means the document list
     // hasn't loaded, so the ticks can't be honoured yet (see lib/selection.ts).
-    const scope = retrievalScope(selectedDocIds, documents.map((d) => d.id), documentsLoaded);
+    const scope =
+      onlyDocIds ?? retrievalScope(selectedDocIds, documents.map((d) => d.id), documentsLoaded);
     if (scope === null) return;
 
-    const userMessage = input.trim();
-    setInput('');
+    if (fromInput) setInput('');
     setMessages((prev) => [...prev, { role: 'user', content: userMessage }]);
     setIsLoading(true);
     setError(null);
@@ -754,9 +773,15 @@ export default function Home() {
             transition: isResizing ? 'none' : 'width 0.3s'
           }}
         >
+          <FeaturedCases
+            documents={documents}
+            onAsk={askAboutCase}
+            disabled={isLoading || !documentsLoaded}
+          />
+
           <div className="p-4 border-b border-slate-200">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-slate-800">Documents</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-700">Documents</h2>
               <button
                 onClick={() => setSidebarOpen(false)}
                 className="p-1 hover:bg-slate-100 rounded lg:hidden"
@@ -844,7 +869,7 @@ export default function Home() {
               onMouseDown={handleMouseDown}
               className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-columbia-400 transition-colors group"
               style={{
-                backgroundColor: isResizing ? '#93c5fd' : 'transparent'
+                backgroundColor: isResizing ? '#dfa0ad' : 'transparent' // columbia-300
               }}
             >
               <div className="absolute top-0 right-0 w-1 h-full group-hover:w-1 group-hover:bg-columbia-500" />
@@ -855,7 +880,7 @@ export default function Home() {
         {/* Main Chat Area */}
         <main className="flex-1 flex flex-col min-w-0">
           {/* Header */}
-          <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-4 flex items-center gap-4">
+          <header className="bg-white border-b border-slate-200 border-t-4 border-t-columbia-700 px-4 sm:px-6 py-4 flex items-center gap-4">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="p-2 hover:bg-slate-100 rounded-lg transition-colors"
@@ -864,7 +889,7 @@ export default function Home() {
               <Menu className="w-5 h-5 text-slate-600" />
             </button>
             <div className="flex-1">
-              <h1 className="text-xl font-semibold text-slate-800">MBA Copilot</h1>
+              <h1 className="text-xl font-bold tracking-tight text-columbia-900">MBA Copilot</h1>
               <div className="flex items-center gap-3">
                 <p className="text-sm text-slate-500 hidden sm:block">
                   Searching {searchScope}
